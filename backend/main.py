@@ -47,6 +47,14 @@ class Task(Base):
     due_date = Column(Date)
     modified_at = Column(TIMESTAMP, server_default=text("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"))
 
+class PomodoroSession(Base):
+    __tablename__ = "pomodoro_session"
+    session_id = Column(Integer, primary_key=True, autoincrement=True)
+    task_id = Column(Integer, ForeignKey("tasks.task_id", ondelete="CASCADE"))
+    start_time = Column(DateTime, nullable=False)
+    end_time = Column(DateTime, nullable=True) # Confirmed Nullable from our MySQL alter step
+    log_session = Column(TIMESTAMP, server_default=text("CURRENT_TIMESTAMP"))
+
 app = FastAPI(title="Project3")
 
 
@@ -75,3 +83,65 @@ def add_task(user_id: int, title: str, description: str, due_date: date = None, 
     db.commit()
     db.refresh(db_task)
     return {"message": "Task added successfully", "task_id": db_task.task_id}
+
+@app.post("/pomodoro/start/", status_code=status.HTTP_201_CREATED)
+def start_timer(task_id: int, db: Session = Depends(get_db)):
+    task_exists = db.query(Task).filter(Task.task_id == task_id).first()
+    if not task_exists:
+        raise HTTPException(status_code=404, detail=f"Cannot start timer: Task ID {task_id} does not exist.")
+
+    current_now = datetime.now()
+    db_session = PomodoroSession(task_id=task_id, start_time=current_now)
+    
+    db.add(db_session)
+    db.commit()
+    db.refresh(db_session)
+    return {"message": "Timer started successfully", "session_id": db_session.session_id, "start_time": db_session.start_time}
+
+@app.put("/pomodoro/stop/{session_id}")
+def stop_timer(session_id: int, db: Session = Depends(get_db)):
+    db_session = db.query(PomodoroSession).filter(PomodoroSession.session_id == session_id).first()
+    if not db_session:
+        raise HTTPException(status_code=404, detail="Pomodoro session record not found.")
+    
+    if db_session.end_time is not None:
+        raise HTTPException(status_code=400, detail="This session has already been completed and stopped.")
+
+    db_session.end_time = datetime.now()
+    db.commit()
+    
+    time_difference = db_session.end_time - db_session.start_time
+    duration_minutes = round(time_difference.total_seconds() / 60, 2)
+    
+    return {
+        "message": "Timer stopped successfully",
+        "session_id": session_id,
+        "duration_minutes": duration_minutes,
+        "start_time": db_session.start_time,
+        "end_time": db_session.end_time
+    }
+
+@app.get("/pomodoro/status/")
+def get_timer_status(db: Session = Depends(get_db)):
+    active_session = db.query(PomodoroSession).filter(PomodoroSession.end_time == None).first()
+    
+    if not active_session:
+        return {
+            "is_active": False,
+            "session_id": None,
+            "task_id": None,
+            "start_time": None,
+            "elapsed_seconds": 0
+        }
+    
+    current_now = datetime.now()
+    elapsed_time = current_now - active_session.start_time
+    elapsed_seconds = int(elapsed_time.total_seconds())
+    
+    return {
+        "is_active": True,
+        "session_id": active_session.session_id,
+        "task_id": active_session.task_id,
+        "start_time": active_session.start_time,
+        "elapsed_seconds": elapsed_seconds
+    }
