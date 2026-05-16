@@ -57,7 +57,6 @@ class PomodoroSession(Base):
 
 app = FastAPI(title="Project3")
 
-
 @app.post("/users/", status_code=status.HTTP_201_CREATED)
 def create_user(username: str, email: str, db: Session = Depends(get_db)):
     # Check if username or email already exists, if it does then block it
@@ -85,7 +84,7 @@ def get_user_tasks(user_id: int, db: Session = Depends(get_db)):
         "tasks": tasks  
     }
 
-# Allows modification of a tasks 
+# Allows modification of a tasks title & description
 @app.put("/tasks/{task_id}")
 def update_task(task_id: int, title: str, description: str, db: Session = Depends(get_db)):
     if not title.strip():
