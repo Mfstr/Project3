@@ -85,9 +85,9 @@ def render_dashboard_view(request: Request, db: Session = Depends(get_db)):
     user_tasks = db.query(Task).filter(Task.user_id == target_user_id).all() if user else []
 
     return templates.TemplateResponse(
+        request=request, 
         name="dashboard.html", 
         context={
-            "request": request,
             "username": username_display,
             "metrics": metrics_summary,
             "total_tasks": len(user_tasks),
@@ -112,7 +112,7 @@ def get_dashboard_summary(db: Session = Depends(get_db)):
 
 @app.post("/users/", status_code=status.HTTP_201_CREATED)
 def create_user(username: str, email: str, db: Session = Depends(get_db)):
-    # Check if username or email already exists, if it does then block it
+    # Check if username or email already exists, if it does then throw exception
     existing_user = db.query(User).filter((User.username == username) | (User.email == email)).first()
     if existing_user:
         raise HTTPException(status_code=400, detail="Username or Email already registered")
@@ -164,6 +164,35 @@ def add_task(user_id: int, title: str, description: str, due_date: date = None, 
     db.commit()
     db.refresh(db_task)
     return {"message": "Task added successfully", "task_id": db_task.task_id}
+
+# ends timer if the task that is associated with the timer is marked as completed.
+@app.delete("/tasks/{task_id}/complete/")
+def complete_and_clean_task(task_id: int, db: Session = Depends(get_db)):
+    db_task = db.query(Task).filter(Task.task_id == task_id).first()
+    if not db_task:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    try:
+        # Find a timer associated with the task and end it
+        active_timer = db.query(PomodoroSession).filter(
+            PomodoroSession.task_id == task_id, 
+            PomodoroSession.end_time == None
+        ).first()
+        
+        if active_timer:
+            active_timer.end_time = datetime.now()
+            db.add(active_timer)
+
+        # Remove the completed task
+        db.delete(db_task)
+        
+        db.commit()
+        return {"message": f"Transaction successful. Task {task_id} closed out and deleted safely."}
+        
+    #rollback on failure for atomicity
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database transaction aborted: {str(e)}")
 
 @app.post("/pomodoro/start/", status_code=status.HTTP_201_CREATED)
 def start_timer(task_id: int, db: Session = Depends(get_db)):
