@@ -1,10 +1,18 @@
 import os
 from dotenv import load_dotenv
-from fastapi import FastAPI, Depends, HTTPException, status
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, ForeignKey, Date, TIMESTAMP, text
+
+from fastapi import FastAPI, Depends, HTTPException, status, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, ForeignKey, Date, TIMESTAMP, text,func 
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session
+
 from datetime import datetime, date
+
+#setup frontend stuff
+templates = Jinja2Templates(directory="../frontend")
 
 # Setup env stuffs
 load_dotenv()
@@ -56,6 +64,51 @@ class PomodoroSession(Base):
     log_session = Column(TIMESTAMP, server_default=text("CURRENT_TIMESTAMP"))
 
 app = FastAPI(title="Project3")
+
+# dashboard for the frontend
+@app.get("/", response_class=HTMLResponse)
+def render_dashboard_view(request: Request, db: Session = Depends(get_db)):
+    total_users = db.query(func.count(User.user_id)).scalar() or 0
+    total_tasks = db.query(func.count(Task.task_id)).scalar() or 0
+    total_sessions = db.query(func.count(PomodoroSession.session_id)).scalar() or 0
+    
+    metrics_summary = {
+        "registered_users_count": total_users,
+        "tracked_tasks_count": total_tasks,
+        "completed_pomodoro_sessions_count": total_sessions
+    }
+    
+    target_user_id = 1
+    user = db.query(User).filter(User.user_id == target_user_id).first()
+    
+    username_display = user.username if user else "Guest User"
+    user_tasks = db.query(Task).filter(Task.user_id == target_user_id).all() if user else []
+
+    return templates.TemplateResponse(
+        name="dashboard.html", 
+        context={
+            "request": request,
+            "username": username_display,
+            "metrics": metrics_summary,
+            "total_tasks": len(user_tasks),
+            "tasks": user_tasks
+        }
+    )
+
+@app.get("/dashboard/summary/")
+def get_dashboard_summary(db: Session = Depends(get_db)):
+    total_users = db.query(func.count(User.user_id)).scalar()
+    total_tasks = db.query(func.count(Task.task_id)).scalar()
+    total_sessions = db.query(func.count(PomodoroSession.session_id)).scalar()
+    
+    return {
+        "metrics_summary": {
+            "registered_users_count": total_users or 0,
+            "tracked_tasks_count": total_tasks or 0,
+            "completed_pomodoro_sessions_count": total_sessions or 0
+        },
+        "system_status": "Healthy"
+    }
 
 @app.post("/users/", status_code=status.HTTP_201_CREATED)
 def create_user(username: str, email: str, db: Session = Depends(get_db)):
