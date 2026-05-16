@@ -38,6 +38,15 @@ class User(Base):
     email = Column(String(100), unique=True, nullable=False)
     created_at = Column(TIMESTAMP, server_default=text("CURRENT_TIMESTAMP"))
 
+class Task(Base):
+    __tablename__ = "tasks"
+    task_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"))
+    title = Column(String(20), nullable=False)
+    description = Column(String(50), nullable=False)
+    due_date = Column(Date)
+    modified_at = Column(TIMESTAMP, server_default=text("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"))
+
 app = FastAPI(title="Project3")
 
 
@@ -53,3 +62,16 @@ def create_user(username: str, email: str, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(db_user)
     return {"message": "User created successfully", "user_id": db_user.user_id}
+
+@app.post("/tasks/", status_code=status.HTTP_201_CREATED)
+def add_task(user_id: int, title: str, description: str, due_date: date = None, db: Session = Depends(get_db)):
+    # double check users exissts
+    user_exists = db.query(User).filter(User.user_id == user_id).first()
+    if not user_exists:
+        raise HTTPException(status_code=404, detail=f"Cannot create task: User ID {user_id} does not exist.")
+
+    db_task = Task(user_id=user_id, title=title, description=description, due_date=due_date)
+    db.add(db_task)
+    db.commit()
+    db.refresh(db_task)
+    return {"message": "Task added successfully", "task_id": db_task.task_id}
