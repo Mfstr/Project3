@@ -1,0 +1,33 @@
+CREATE DATABASE IF NOT EXISTS project_two;
+USE project_two;
+
+CREATE TABLE IF NOT EXISTS users
+(
+    user_id INT PRIMARY KEY AUTO_INCREMENT,
+    username VARCHAR(30) NOT NULL UNIQUE,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS tasks
+(
+    task_id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT,
+    title VARCHAR(20) NOT NULL,
+    description VARCHAR(50) NOT NULL,
+    due_date DATE,
+    modified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS pomodoro_session
+(
+    session_id INT PRIMARY KEY AUTO_INCREMENT,
+    task_id INT,
+    start_time DATETIME NOT NULL,
+    end_time DATETIME NOT NULL,
+    log_session TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
+);
