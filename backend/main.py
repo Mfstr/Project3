@@ -71,6 +71,35 @@ def create_user(username: str, email: str, db: Session = Depends(get_db)):
     db.refresh(db_user)
     return {"message": "User created successfully", "user_id": db_user.user_id}
 
+# Returns a list of a users tasks
+@app.get("/users/{user_id}/tasks/")
+def get_user_tasks(user_id: int, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.user_id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+        
+    tasks = db.query(Task).filter(Task.user_id == user_id).all()
+    return {
+        "username": user.username,
+        "total_tasks": len(tasks),
+        "tasks": tasks  
+    }
+
+# Allows modification of a tasks 
+@app.put("/tasks/{task_id}")
+def update_task(task_id: int, title: str, description: str, db: Session = Depends(get_db)):
+    if not title.strip():
+        raise HTTPException(status_code=400, detail="Title cannot be modified to an empty string.")
+
+    db_task = db.query(Task).filter(Task.task_id == task_id).first()
+    if not db_task:
+        raise HTTPException(status_code=404, detail="Task not found")
+        
+    db_task.title = title
+    db_task.description = description
+    db.commit()
+    return {"message": "Task updated successfully", "task_id": task_id}
+
 @app.post("/tasks/", status_code=status.HTTP_201_CREATED)
 def add_task(user_id: int, title: str, description: str, due_date: date = None, db: Session = Depends(get_db)):
     # double check users exissts
