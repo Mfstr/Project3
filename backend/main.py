@@ -60,7 +60,7 @@ class PomodoroSession(Base):
     session_id = Column(Integer, primary_key=True, autoincrement=True)
     task_id = Column(Integer, ForeignKey("tasks.task_id", ondelete="CASCADE"))
     start_time = Column(DateTime, nullable=False)
-    end_time = Column(DateTime, nullable=True) # Confirmed Nullable from our MySQL alter step
+    end_time = Column(DateTime, nullable=True)
     log_session = Column(TIMESTAMP, server_default=text("CURRENT_TIMESTAMP"))
 
 app = FastAPI(title="Project3")
